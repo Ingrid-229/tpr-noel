@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title> Recevrez votre cadeaux de Noël. </title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Montserrat:wght@300;400;500&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background: radial-gradient(circle at center, #1b070a 0%, #090204 100%);
+      color: #f8f0df;
+      font-family: 'Montserrat', sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      gap: 14px;
+    }
+
+    .stage-wrapper {
+      position: relative;
+      height: min(82vh, 960px);
+      aspect-ratio: 9 / 16;
+      border-radius: 18px;
+      overflow: hidden;
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(245, 208, 128, 0.25);
+      background: #140307;
+    }
+
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Écran d'accueil pour débloquer l'audio du navigateur */
+    .start-overlay {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at center, rgba(48, 8, 14, 0.82), rgba(10, 2, 4, 0.94));
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 28px;
+      gap: 18px;
+      z-index: 10;
+      transition: opacity 0.6s ease, visibility 0.6s ease;
+    }
+
+    .start-overlay.hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .start-overlay h1 {
+      font-family: 'Cinzel', serif;
+      font-size: clamp(1.3rem, 3vw, 1.8rem);
+      letter-spacing: 0.14em;
+      color: #f5d07a;
+      text-shadow: 0 2px 18px rgba(245, 208, 128, 0.45);
+    }
+
+    .start-overlay p {
+      font-size: 0.88rem;
+      color: rgba(255, 245, 230, 0.82);
+      max-width: 260px;
+      line-height: 1.5;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #d4a03a 0%, #f7dc88 50%, #b88425 100%);
+      color: #1f0a05;
+      border: none;
+      border-radius: 999px;
+      padding: 13px 28px;
+      font-family: 'Montserrat', sans-serif;
+      font-weight: 600;
+      font-size: 0.9rem;
+      letter-spacing: 0.06em;
+      cursor: pointer;
+      box-shadow: 0 8px 25px rgba(245, 198, 92, 0.35);
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 30px rgba(245, 198, 92, 0.5);
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(245, 208, 128, 0.2);
+      backdrop-filter: blur(8px);
+      padding: 8px 14px;
+      border-radius: 999px;
+    }
+
+    .ctrl-btn {
+      background: rgba(245, 208, 128, 0.12);
+      color: #f7e4b5;
+      border: 1px solid rgba(245, 208, 128, 0.3);
+      border-radius: 999px;
+      padding: 7px 14px;
+      font-size: 0.8rem;
+      font-family: inherit;
+      cursor: pointer;
+      transition: background 0.2s ease, color 0.2s ease;
+    }
+
+    .ctrl-btn:hover:not(:disabled) {
+      background: rgba(245, 208, 128, 0.28);
+      color: #fff;
+    }
+
+    .ctrl-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .time-badge {
+      font-size: 0.78rem;
+      color: rgba(247, 228, 181, 0.8);
+      min-width: 78px;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="stage-wrapper">
+    <canvas id="scene" width="1080" height="1920"></canvas>
+
+    <div class="start-overlay" id="startOverlay">
+      <h1>JOYEUX NOËL</h1>
+      <p>Recevrez votre cadeaux de Noël.</p>
+      <button class="btn-primary" id="startBtn"> Lancer votre suprise </button>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="ctrl-btn" id="playPauseBtn">Pause</button>
+    <button class="ctrl-btn" id="replayBtn">Rejouer</button>
+    <button class="ctrl-btn" id="audioBtn">Son : Activé</button>
+    <button class="ctrl-btn" id="exportBtn">Exporter WebM</button>
+    <span class="time-badge" id="timeDisplay">00.0 / 25.0 s</span>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('scene');
+    const ctx = canvas.getContext('2d');
+
+    const W = 1080;
+    const H = 1920;
+    const DURATION = 25; // Durée totale en secondes
+
+    const startOverlay = document.getElementById('startOverlay');
+    const startBtn = document.getElementById('startBtn');
+    const playPauseBtn = document.getElementById('playPauseBtn');
+    const replayBtn = document.getElementById('replayBtn');
+    const audioBtn = document.getElementById('audioBtn');
+    const exportBtn = document.getElementById('exportBtn');
+    const timeDisplay = document.getElementById('timeDisplay');
+
+    let isPlaying = false;
+    let isMuted = false;
+    let currentTime = 0;
+    let lastTimestamp = null;
+    let rafId = null;
+
+    // Utilitaires d'animation
+    const clamp = (v, min = 0, max = 1) => Math.max(min, Math.min(max, v));
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+    const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+    function progress(t, start, end) {
+      return clamp((t - start) / (end - start));
+    }
+
+    // --- Particules : Neige en parallaxe ---
+    const snowflakes = Array.from({ length: 140 }, () => ({
+      x: Math.random() * W,
+      y: Math.random() * H,
+      r: 1.4 + Math.random() * 4.2,
+      speedY: 32 + Math.random() * 75,
+      driftX: -14 + Math.random() * 28,
+      phase: Math.random() * Math.PI * 2,
+      alpha: 0.25 + Math.random() * 0.65
+    }));
+
+    // --- Particules : Bokeh d'arrière-plan ---
+    const bokehLights = Array.from({ length: 28 }, () => ({
+      x: Math.random() * W,
+      y: Math.random() * (H * 0.85),
+      r: 25 + Math.random() * 90,
+      alpha: 0.04 + Math.random() * 0.09,
+      phase: Math.random() * Math.PI * 2,
+      hue: Math.random() > 0.35 ? '245, 204, 106' : '220, 68, 76'
+    }));
+
+    // --- Particules : Vague dorée de transition ---
+    const goldStream = Array.from({ length: 160 }, (_, i) => ({
+      offset: i / 160,
+      yOffset: (Math.random() - 0.5) * 320,
+      size: 2 + Math.random() * 5.5,
+      speed: 0.85 + Math.random() * 0.35,
+      twinkle: Math.random() * Math.PI * 2
+    }));
+
+    // --- Lumières sur le sapin ---
+    const treeLights = [];
+    const tiers = 7;
+    for (let i = 0; i < 95; i++) {
+      const level = Math.random(); // 0 = haut, 1 = bas
+      const maxWidth = 38 + level * 340;
+      const x = W / 2 + (Math.random() * 2 - 1) * maxWidth * 0.88;
+      const y = 480 + level * 870;
+      treeLights.push({
+        x, y,
+        r: 3.5 + Math.random() * 5.5,
+        phase: Math.random() * Math.PI * 2,
+        speed: 1.5 + Math.random() * 3.0,
+        color: Math.random() > 0.22 ? '#ffe082' : (Math.random() > 0.5 ? '#fff5e0' : '#ff6b6b')
+      });
+    }
+
+    // --- Audio : Musique de Noël synthétisée (Web Audio API) ---
+    let audioCtx = null;
+    let audioDest = null;
+    let musicInterval = null;
+    let noteStep = 0;
+
+    // Mélodie douce inspirée de "Douce Nuit / Ambiance Céleste" (en Hz)
+    const melody = [
+      392.00, 440.00, 392.00, 329.63,
+      392.00, 440.00, 392.00, 329.63,
+      587.33, 587.33, 493.88,
+      523.25, 523.25, 392.00,
+      440.00, 440.00, 523.25, 493.88, 440.00,
+      392.00, 440.00, 392.00, 329.63,
+      587.33, 587.33, 659.25, 587.33, 493.88,
+      523.25, 659.25, 523.25, 392.00, 329.63, 392.00, 329.63, 261.63
+    ];
+
+    function initAudio() {
+      if (audioCtx) return;
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AudioContext();
+      audioDest = audioCtx.createMediaStreamDestination();
+    }
+
+    function playChime(freq, time, dur = 1.6, vol = 0.08) {
+      if (!audioCtx || isMuted) return;
+      const osc = audioCtx.createOscillator();
+      const harmonic = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, time);
+      harmonic.type = 'triangle';
+      harmonic.frequency.setValueAtTime(freq * 2, time);
+
+      const hGain = audioCtx.createGain();
+      hGain.gain.setValueAtTime(0.18, time);
+
+      gain.gain.setValueAtTime(0.0001, time);
+      gain.gain.exponentialRampToValueAtTime(vol, time + 0.04);
+      gain.gain.exponentialRampToValueAtTime(0.0001, time + dur);
+
+      osc.connect(gain);
+      harmonic.connect(hGain);
+      hGain.connect(gain);
+      gain.connect(audioCtx.destination);
+      if (audioDest) gain.connect(audioDest);
+
+      osc.start(time);
+      harmonic.start(time);
+      osc.stop(time + dur + 0.05);
+      harmonic.stop(time + dur + 0.05);
+    }
+
+    function startMusic() {
+      initAudio();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      stopMusic();
+      noteStep = 0;
+      const tick = () => {
+        if (!isPlaying || isMuted) return;
+        const now = audioCtx.currentTime;
+        const freq = melody[noteStep % melody.length];
+        playChime(freq, now, 1.9, 0.065);
+        if (noteStep % 4 === 0) {
+          playChime(freq / 2, now, 3.0, 0.035);
+        }
+        noteStep++;
+      };
+      tick();
+      musicInterval = setInterval(tick, 680);
+    }
+
+    function stopMusic() {
+      if (musicInterval) {
+        clearInterval(musicInterval);
+        musicInterval = null;
+      }
+    }
+
+    // --- Dessin du décor ---
+    function drawBackground(t) {
+      const grad = ctx.createRadialGradient(W / 2, H * 0.42, 80, W / 2, H * 0.5, H * 0.78);
+      grad.addColorStop(0, '#4f0c18');
+      grad.addColorStop(0.45, '#2b060d');
+      grad.addColorStop(1, '#0d0205');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, H);
+
+      // Halo doré chaleureux au centre
+      const glowAlpha = 0.14 + 0.05 * Math.sin(t * 0.9);
+      const centerGlow = ctx.createRadialGradient(W / 2, H * 0.46, 20, W / 2, H * 0.46, 520);
+      centerGlow.addColorStop(0, `rgba(245, 200, 100, ${glowAlpha})`);
+      centerGlow.addColorStop(1, 'rgba(245, 200, 100, 0)');
+      ctx.fillStyle = centerGlow;
+      ctx.fillRect(0, 0, W, H);
+
+      // Bokeh cinématographique
+      for (const b of bokehLights) {
+        const pulse = 0.6 + 0.4 * Math.sin(t * 0.8 + b.phase);
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(${b.hue}, ${b.alpha * pulse})`;
+        ctx.fill();
+      }
+    }
+
+    function drawTree(t, alpha) {
+      if (alpha <= 0) return;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+
+      const cx = W / 2;
+      const topY = 460;
+      const baseY = 1360;
+
+      // Halo derrière le sapin
+      const treeGlow = ctx.createRadialGradient(cx, 920, 40, cx, 920, 460);
+      treeGlow.addColorStop(0, 'rgba(255, 210, 120, 0.22)');
+      treeGlow.addColorStop(1, 'rgba(255, 210, 120, 0)');
+      ctx.fillStyle = treeGlow;
+      ctx.fillRect(0, 350, W, 1150);
+
+      // Tronc
+      ctx.fillStyle = '#33180c';
+      ctx.fillRect(cx - 28, baseY - 20, 56, 95);
+
+      // Silhouette majestueuse en étages
+      for (let i = 0; i < tiers; i++) {
+        const p = i / (tiers - 1);
+        const y0 = topY + i * 102;
+        const y1 = y0 + 185 + i * 20;
+        const halfW = 90 + p * 300;
+
+        const g = ctx.createLinearGradient(cx - halfW, y0, cx + halfW, y1);
+        g.addColorStop(0, '#0a3322');
+        g.addColorStop(0.5, '#125438');
+        g.addColorStop(1, '#072417');
+
+        ctx.beginPath();
+        ctx.moveTo(cx, y0);
+        ctx.quadraticCurveTo(cx + halfW * 0.65, y1 - 32, cx + halfW, y1);
+        ctx.quadraticCurveTo(cx, y1 - 24, cx - halfW, y1);
+        ctx.quadraticCurveTo(cx - halfW * 0.65, y1 - 32, cx, y0);
+        ctx.closePath();
+        ctx.fillStyle = g;
+        ctx.fill();
+
+        // Liseré doré subtil sur les bords
+        ctx.strokeStyle = 'rgba(245, 208, 125, 0.24)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      // Lumières scintillantes
+      for (const l of treeLights) {
+        const twinkle = 0.45 + 0.55 * Math.sin(t * l.speed + l.phase);
+        const r = l.r * (0.85 + 0.35 * twinkle);
+        const lg = ctx.createRadialGradient(l.x, l.y, 0, l.x, l.y, r * 3.2);
+        lg.addColorStop(0, l.color);
+        lg.addColorStop(0.35, `rgba(255, 215, 130, ${0.55 * twinkle})`);
+        lg.addColorStop(1, 'rgba(255, 215, 130, 0)');
+        ctx.fillStyle = lg;
+        ctx.beginPath();
+        ctx.arc(l.x, l.y, r * 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Étoile lumineuse au sommet
+      const starScale = 0.92 + 0.12 * Math.sin(t * 2.5);
+      drawStar(cx, topY - 12, 5, 48 * starScale, 19 * starScale, t);
+
+      ctx.restore();
+    }
+
+    function drawStar(cx, cy, spikes, outerR, innerR, t) {
+      ctx.save();
+      const sg = ctx.createRadialGradient(cx, cy, 4, cx, cy, outerR * 2.8);
+      sg.addColorStop(0, 'rgba(255, 248, 210, 0.95)');
+      sg.addColorStop(0.35, 'rgba(245, 200, 95, 0.45)');
+      sg.addColorStop(1, 'rgba(245, 200, 95, 0)');
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.arc(cx, cy, outerR * 2.8, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.beginPath();
+      let rot = (Math.PI / 2) * 3;
+      const step = Math.PI / spikes;
+      ctx.moveTo(cx, cy - outerR);
+      for (let i = 0; i < spikes; i++) {
+        ctx.lineTo(cx + Math.cos(rot) * outerR, cy + Math.sin(rot) * outerR);
+        rot += step;
+        ctx.lineTo(cx + Math.cos(rot) * innerR, cy + Math.sin(rot) * innerR);
+        rot += step;
+      }
+      ctx.closePath();
+      ctx.fillStyle = '#fff3c4';
+      ctx.shadowColor = '#f5c75d';
+      ctx.shadowBlur = 28;
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawGoldWave(t) {
+      // Transition lumineuse entre 5s et 10.5s
+      const p = progress(t, 5.0, 10.5);
+      if (p <= 0 || p >= 1) return;
+
+      const fade = Math.sin(p * Math.PI);
+      ctx.save();
+      for (const pt of goldStream) {
+        const travel = (p * 1.45 - pt.offset * 0.65) * pt.speed;
+        if (travel < -0.1 || travel > 1.15) continue;
+
+        const x = lerp(-120, W + 120, travel);
+        const y = H * 0.52 + Math.sin(travel * Math.PI * 2.2 + pt.offset * 4) * 260 + pt.yOffset;
+        const sparkle = 0.5 + 0.5 * Math.sin(t * 9 + pt.twinkle);
+        const alpha = fade * sparkle * 0.88;
+
+        const grad = ctx.createRadialGradient(x, y, 0, x, y, pt.size * 3.8);
+        grad.addColorStop(0, `rgba(255, 248, 214, ${alpha})`);
+        grad.addColorStop(0.4, `rgba(245, 200, 95, ${alpha * 0.7})`);
+        grad.addColorStop(1, 'rgba(245, 200, 95, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(x, y, pt.size * 3.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawSnow(t, dt) {
+      ctx.save();
+      for (const s of snowflakes) {
+        if (isPlaying) {
+          s.y += s.speedY * dt;
+          s.x += (s.driftX + Math.sin(t * 0.9 + s.phase) * 18) * dt;
+          if (s.y > H + 12) {
+            s.y = -12;
+            s.x = Math.random() * W;
+          }
+          if (s.x > W + 12) s.x = -12;
+          if (s.x < -12) s.x = W + 12;
+        }
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(255, 250, 242, ${s.alpha})`;
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function wrapText(text, maxWidth) {
+      const words = text.split(' ');
+      const lines = [];
+      let line = '';
+      for (const word of words) {
+        const test = line ? `${line} ${word}` : word;
+        if (ctx.measureText(test).width > maxWidth && line) {
+          lines.push(line);
+          line = word;
+        } else {
+          line = test;
+        }
+      }
+      if (line) lines.push(line);
+      return lines;
+    }
+
+    function drawMainMessage(t) {
+      // Apparition de 8s à 18.5s
+      const enter = easeOutCubic(progress(t, 8.0, 10.2));
+      const exit = 1 - easeInOutCubic(progress(t, 16.8, 18.6));
+      const alpha = enter * exit;
+      if (alpha <= 0.01) return;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      // Effet 3D / zoom élégant
+      const scale = lerp(0.86, 1.0, enter);
+      const translateY = lerp(55, 0, enter);
+      ctx.translate(W / 2, H * 0.48 + translateY);
+      ctx.scale(scale, scale);
+
+      // Titre principal 3D or métallique
+      ctx.font = "700 84px 'Cinzel', serif";
+      const lines = ['JOYEUX NOËL', 'À TOUS !'];
+
+      lines.forEach((line, i) => {
+        const y = i * 102 - 90;
+
+        // Extrusion 3D
+        for (let d = 10; d >= 1; d--) {
+          ctx.fillStyle = `rgba(48, 24, 6, ${0.28})`;
+          ctx.fillText(line, d * 0.7, y + d * 1.15);
+        }
+
+        // Dégradé or lumineux
+        const textGrad = ctx.createLinearGradient(0, y - 48, 0, y + 48);
+        textGrad.addColorStop(0, '#fff7dc');
+        textGrad.addColorStop(0.42, '#f5d073');
+        textGrad.addColorStop(0.75, '#c98e27');
+        textGrad.addColorStop(1, '#fff0b8');
+        ctx.fillStyle = textGrad;
+        ctx.shadowColor = 'rgba(245, 200, 95, 0.55)';
+        ctx.shadowBlur = 24;
+        ctx.fillText(line, 0, y);
+      });
+
+      // Ligne décorative dorée
+      ctx.shadowBlur = 0;
+      const lineW = 220 * enter;
+      const lg = ctx.createLinearGradient(-lineW, 0, lineW, 0);
+      lg.addColorStop(0, 'rgba(245, 208, 128, 0)');
+      lg.addColorStop(0.5, 'rgba(245, 208, 128, 0.95)');
+      lg.addColorStop(1, 'rgba(245, 208, 128, 0)');
+      ctx.strokeStyle = lg;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-lineW, 108);
+      ctx.lineTo(lineW, 108);
+      ctx.stroke();
+
+      // Sous-titre
+      const subAlpha = easeOutCubic(progress(t, 9.6, 11.4));
+      ctx.globalAlpha = alpha * subAlpha;
+      ctx.font = "300 38px 'Montserrat', sans-serif";
+      ctx.fillStyle = '#fff5e6';
+      const subText = "Que cette merveilleuse fête soit remplie de bonheur, de paix, d'amour et de moments inoubliables.";
+      const subLines = wrapText(subText, 820);
+      subLines.forEach((l, i) => {
+        ctx.fillText(l, 0, 190 + i * 56);
+      });
+
+      ctx.restore();
+    }
+
+    function drawFinalMessage(t) {
+      // Apparition finale de 18s à 25s
+      const enter = easeOutCubic(progress(t, 18.0, 20.2));
+      const fadeOut = 1 - progress(t, 23.8, 25.0);
+      const alpha = enter * fadeOut;
+      if (alpha <= 0.01) return;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      const y = H * 0.5 + lerp(40, 0, enter);
+
+      // Lueur dorée derrière le message de fin
+      const glow = ctx.createRadialGradient(W / 2, y, 10, W / 2, y, 420);
+      glow.addColorStop(0, 'rgba(245, 208, 128, 0.25)');
+      glow.addColorStop(1, 'rgba(245, 208, 128, 0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, y - 350, W, 700);
+
+      ctx.font = "700 64px 'Cinzel', serif";
+      const lines = ['Meilleurs vœux', 'à toutes et à tous !'];
+      lines.forEach((line, i) => {
+        const ly = y + (i - 0.5) * 90;
+        const grad = ctx.createLinearGradient(0, ly - 35, 0, ly + 35);
+        grad.addColorStop(0, '#fff7dc');
+        grad.addColorStop(0.5, '#f5d073');
+        grad.addColorStop(1, '#d19830');
+        ctx.fillStyle = grad;
+        ctx.shadowColor = 'rgba(245, 200, 95, 0.55)';
+        ctx.shadowBlur = 22;
+        ctx.fillText(line, W / 2, ly);
+      });
+
+      ctx.restore();
+    }
+
+    function drawFrame(t, dt) {
+      drawBackground(t);
+
+      // Apparition progressive du sapin, puis légère baisse d'opacité pour la lisibilité du texte
+      const treeIn = easeOutCubic(progress(t, 0.2, 3.0));
+      const treeDim = lerp(1, 0.34, progress(t, 7.8, 9.6));
+      drawTree(t, treeIn * treeDim);
+
+      drawSnow(t, dt);
+      drawGoldWave(t);
+      drawMainMessage(t);
+      drawFinalMessage(t);
+
+      timeDisplay.textContent = `${t.toFixed(1).padStart(4, '0')} / ${DURATION.toFixed(1)} s`;
+    }
+
+    function loop(timestamp) {
+      if (!lastTimestamp) lastTimestamp = timestamp;
+      const dt = Math.min((timestamp - lastTimestamp) / 1000, 0.05);
+      lastTimestamp = timestamp;
+
+      if (isPlaying) {
+        currentTime += dt;
+        if (currentTime >= DURATION) {
+          currentTime = DURATION;
+          isPlaying = false;
+          playPauseBtn.textContent = 'Lire';
+          stopMusic();
+        }
+      }
+
+      drawFrame(currentTime, dt);
+      rafId = requestAnimationFrame(loop);
+    }
+
+    // --- Contrôles ---
+    startBtn.addEventListener('click', () => {
+      startOverlay.classList.add('hidden');
+      currentTime = 0;
+      isPlaying = true;
+      playPauseBtn.textContent = 'Pause';
+      startMusic();
+    });
+
+    playPauseBtn.addEventListener('click', () => {
+      if (currentTime >= DURATION) currentTime = 0;
+      isPlaying = !isPlaying;
+      playPauseBtn.textContent = isPlaying ? 'Pause' : 'Lire';
+      if (isPlaying) startMusic();
+      else stopMusic();
+    });
+
+    replayBtn.addEventListener('click', () => {
+      startOverlay.classList.add('hidden');
+      currentTime = 0;
+      isPlaying = true;
+      playPauseBtn.textContent = 'Pause';
+      startMusic();
+    });
+
+    audioBtn.addEventListener('click', () => {
+      isMuted = !isMuted;
+      audioBtn.textContent = isMuted ? 'Son : Coupé' : 'Son : Activé';
+      if (!isMuted && isPlaying) startMusic();
+      else if (isMuted) stopMusic();
+    });
+
+    // Export vidéo WebM du canvas + audio
+    exportBtn.addEventListener('click', () => {
+      if (!MediaRecorder) {
+        alert("L'enregistrement vidéo n'est pas supporté par ce navigateur.");
+        return;
+      }
+      startOverlay.classList.add('hidden');
+      exportBtn.disabled = true;
+      exportBtn.textContent = 'Enregistrement...';
+
+      currentTime = 0;
+      isPlaying = true;
+      playPauseBtn.textContent = 'Pause';
+      startMusic();
+
+      const canvasStream = canvas.captureStream(30);
+      if (audioDest) {
+        audioDest.stream.getAudioTracks().forEach(track => canvasStream.addTrack(track));
+      }
+
+      const chunks = [];
+      const recorder = new MediaRecorder(canvasStream, { mimeType: 'video/webm' });
+
+      recorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) chunks.push(e.data);
+      };
+
+      recorder.onstop = () => {
+        const blob = new Blob(chunks, { type: 'video/webm' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'voeux_noel_9_16.webm';
+        a.click();
+        URL.revokeObjectURL(url);
+        exportBtn.disabled = false;
+        exportBtn.textContent = 'Exporter WebM';
+      };
+
+      recorder.start();
+      setTimeout(() => {
+        if (recorder.state !== 'inactive') recorder.stop();
+      }, (DURATION + 0.3) * 1000);
+    });
+
+    // Démarrage de la boucle de rendu
+    rafId = requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
